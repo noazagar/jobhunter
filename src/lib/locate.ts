@@ -70,7 +70,7 @@ async function lookupCompanies(companies: string[], ctx: SearchContext, center: 
         searchStringsArray: batch,
         locationQuery: `${ctx.cityEn}, ${ctx.countryEn}`,
         maxCrawledPlacesPerSearch: 1,
-        language: "de",
+        language: "en",
         skipClosedPlaces: true,
         scrapePlaceDetailPage: false,
       },

@@ -137,7 +137,7 @@ const MAPPERS: Record<Exclude<Source, "demo">, (it: Item) => Omit<Listing, "id" 
     lat: num(it.lat),
     lng: num(it.lng),
     salary: str(it.salary) || undefined,
-    employmentType: it.isPartTime ? "Teilzeit" : it.isFullTime ? "Vollzeit" : undefined,
+    employmentType: it.isPartTime ? "Part-time" : it.isFullTime ? "Full-time" : undefined,
     contactEmail: firstEmail(it.extractedEmails),
   }),
 };

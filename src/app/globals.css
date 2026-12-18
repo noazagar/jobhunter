@@ -1,10 +1,447 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:is(.dark *));
+
 @theme inline {
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-destructive: var(--destructive);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+:root {
+  --background: #f6f8fb;
+  --foreground: #0f172a;
+  --card: #ffffff;
+  --card-foreground: #0f172a;
+  --muted: #eef2f7;
+  --muted-foreground: #64748b;
+  --border: #dbe3ee;
+  --input: #d5deea;
+  --primary: #2563eb;
+  --primary-foreground: #ffffff;
+  --secondary: #eef2f7;
+  --secondary-foreground: #0f172a;
+  --destructive: #b91c1c;
+  --ring: #2563eb;
+  --radius: 0.875rem;
+}
+
+.dark {
+  --background: #080a0f;
+  --foreground: #e2e8f0;
+  --card: #0e1118;
+  --card-foreground: #e2e8f0;
+  --muted: #131722;
+  --muted-foreground: #94a3b8;
+  --border: #1e2433;
+  --input: #232a3b;
+  --primary: #3b82f6;
+  --primary-foreground: #f8fafc;
+  --secondary: #131722;
+  --secondary-foreground: #e2e8f0;
+  --destructive: #f87171;
+  --ring: #3b82f6;
+  --radius: 0.875rem;
+}
+
+html {
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
 }
 
 body {
-  @apply bg-slate-50 text-slate-900 font-sans;
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.jh-shell {
+  position: relative;
+  isolation: isolate;
+  background-color: var(--background);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22'%3E%3Crect width='1' height='1' fill='rgba(15,23,42,0.08)'/%3E%3C/svg%3E");
+}
+
+.dark .jh-shell {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22'%3E%3Crect width='1' height='1' fill='rgba(255,255,255,0.05)'/%3E%3C/svg%3E");
+}
+
+.jh-orb {
+  display: none;
+}
+
+.jh-logo-live {
+  animation: jh-logo 1.8s ease-out infinite;
+}
+
+.jh-scan {
+  position: relative;
+  height: 3px;
+  margin-bottom: 14px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgb(29 78 216 / 0.14);
+}
+
+.jh-scan > span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 0;
+}
+
+.jh-scan[data-live="1"] > span {
+  width: 38%;
+  opacity: 1;
+  background: #3b82f6;
+  animation: jh-scan 1.35s ease-in-out infinite;
+}
+
+.jh-lens {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.jh-lens-stage {
+  position: relative;
+  width: 168px;
+  height: 168px;
+  overflow: hidden;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+
+.jh-radar-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.jh-radar-tick {
+  color: #94a3b8;
+}
+
+.dark .jh-radar-tick {
+  color: #334155;
+}
+
+.jh-needle,
+.jh-sonar {
+  transform-box: view-box;
+  transform-origin: 80px 80px;
+}
+
+.jh-needle {
+  animation: jh-sweep 6s linear infinite;
+}
+
+.jh-sonar {
+  animation: jh-sonar 3.5s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.jh-sonar-b {
+  animation-delay: 1.75s;
+}
+
+.jh-lens-caption {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
+  padding: 4px 10px;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #94a3b8;
+}
+
+.jh-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #10b981;
+  animation: jh-dot 1.8s ease-in-out infinite;
+}
+
+.jh-enter-nav {
+  animation: jh-nav-in 400ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.jh-rise {
+  animation: jh-rise 550ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.jh-d0 { animation-delay: 0ms; }
+.jh-d1 { animation-delay: 70ms; }
+.jh-d2 { animation-delay: 140ms; }
+.jh-d3 { animation-delay: 200ms; }
+.jh-d4 { animation-delay: 260ms; }
+.jh-d5 { animation-delay: 320ms; }
+
+.jh-enter-radar {
+  animation: jh-radar-in 600ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+}
+
+@keyframes jh-nav-in {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes jh-rise {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes jh-radar-in {
+  from { opacity: 0; transform: scale(0.92); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes jh-sonar {
+  from { transform: scale(0.35); opacity: 0.6; }
+  to { transform: scale(1); opacity: 0; }
+}
+
+@keyframes jh-dot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+@keyframes jh-logo {
+  0% { box-shadow: 0 0 0 0 rgb(29 78 216 / 0.45); }
+  100% { box-shadow: 0 0 0 10px transparent; }
+}
+
+@keyframes jh-scan {
+  0% { transform: translateX(-120%); }
+  100% { transform: translateX(280%); }
+}
+
+@keyframes jh-sweep {
+  to { transform: rotate(360deg); }
+}
+
+/* Applied only while the theme toggle runs, so hovers stay snappy. */
+html.theme-transition,
+html.theme-transition *,
+html.theme-transition *::before,
+html.theme-transition *::after {
+  transition:
+    background-color 250ms ease,
+    color 250ms ease,
+    border-color 250ms ease,
+    outline-color 250ms ease,
+    box-shadow 250ms ease,
+    fill 250ms ease,
+    stroke 250ms ease !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.theme-transition,
+  html.theme-transition *,
+  html.theme-transition *::before,
+  html.theme-transition *::after {
+    transition: none !important;
+  }
+}
+
+/* OpenStreetMap tiles, inverted so the map matches the dark surface without an API key. */
+.dark .jh-map .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(0.9) contrast(0.9);
+}
+
+.leaflet-control-zoom {
+  border: 1px solid var(--border) !important;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.leaflet-control-zoom a {
+  width: 30px;
+  height: 30px;
+  line-height: 30px;
+  background: var(--card) !important;
+  color: var(--foreground) !important;
+  border-bottom: 1px solid var(--border) !important;
+}
+
+.leaflet-control-zoom a:hover {
+  background: var(--muted) !important;
+  color: var(--foreground) !important;
+}
+
+.jh-pin-wrap,
+.leaflet-marker-icon.jh-pin-wrap {
+  background: transparent !important;
+  border: 0 !important;
+  overflow: visible !important;
+}
+
+.jh-pin {
+  position: relative;
+  display: block;
+  width: 22px;
+  height: 22px;
+  color: #94a3b8;
+  animation: jh-pin-drop 0.55s cubic-bezier(0.22, 1.25, 0.36, 1);
+}
+
+.jh-pin::before,
+.jh-pin::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+.jh-pin::before {
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  border: 2px solid currentColor;
+  box-shadow: 0 0 10px currentColor;
+  animation: jh-pin-pulse 1.6s ease-out infinite;
+}
+
+.jh-pin::after {
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  background: currentColor;
+  box-shadow:
+    0 0 0 2px var(--card),
+    0 0 0 6px color-mix(in srgb, currentColor 45%, transparent);
+}
+
+.jh-pin-legend {
+  width: 12px;
+  height: 12px;
+  animation: none;
+}
+
+.jh-pin-legend::before { display: none; }
+
+.jh-pin-legend::after {
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  box-shadow: none;
+}
+
+.jh-pin-listing.jh-pin-wait { color: #94a3b8; }
+.jh-pin-listing.jh-pin-high { color: #16a34a; }
+.jh-pin-listing.jh-pin-mid { color: #d97706; }
+.jh-pin-listing.jh-pin-low { color: #dc2626; }
+
+.jh-pin-hidden::after {
+  background: transparent;
+  border: 2px solid currentColor;
+  box-shadow: 0 0 12px currentColor, inset 0 0 0 3px var(--card);
+}
+
+.jh-pin-hidden::before { border-style: dashed; }
+.jh-pin-hidden.jh-pin-wait { color: #94a3b8; }
+.jh-pin-hidden.jh-pin-high { color: #16a34a; }
+.jh-pin-hidden.jh-pin-mid { color: #d97706; }
+.jh-pin-hidden.jh-pin-low { color: #dc2626; }
+
+.jh-map:has(.leaflet-marker-icon.is-active) .leaflet-marker-icon:not(.is-active) .jh-pin {
+  opacity: 0.28;
+}
+
+.leaflet-marker-icon.is-active {
+  z-index: 1200 !important;
+}
+
+.leaflet-marker-icon.is-active .jh-pin {
+  color: #2563eb !important;
+  transform: scale(1.7);
+}
+
+.leaflet-marker-icon.is-active .jh-pin::before {
+  animation-duration: 0.9s;
+  border-color: #2563eb;
+}
+
+.leaflet-marker-icon.is-active .jh-pin::after {
+  background: #2563eb;
+  box-shadow:
+    0 0 0 3px #ffffff,
+    0 0 0 7px #2563eb;
+}
+
+.jh-pop .leaflet-popup-content-wrapper,
+.jh-pop .leaflet-popup-tip {
+  background: var(--card);
+  color: var(--card-foreground);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+}
+
+.jh-pop .leaflet-popup-content {
+  margin: 10px 12px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+@keyframes jh-pin-drop {
+  0% { transform: translateY(-16px) scale(0.55); opacity: 0; }
+  70% { transform: translateY(1px) scale(1.12); opacity: 1; }
+  100% { transform: none; opacity: 1; }
+}
+
+@keyframes jh-pin-pulse {
+  0% { transform: scale(0.8); opacity: 0.9; }
+  100% { transform: scale(2.8); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jh-pin,
+  .jh-pin::before,
+  .jh-logo-live,
+  .jh-scan > span,
+  .jh-needle,
+  .jh-sonar,
+  .jh-status-dot,
+  .jh-enter-nav,
+  .jh-rise,
+  .jh-enter-radar {
+    animation: none !important;
+  }
+  .jh-sonar { opacity: 0.35; }
+  .jh-enter-nav,
+  .jh-rise,
+  .jh-enter-radar { opacity: 1; transform: none; }
+  .leaflet-marker-icon.is-active .jh-pin {
+    transform: none;
+  }
 }

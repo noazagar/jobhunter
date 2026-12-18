@@ -1,6 +1,9 @@
 "use client";
 
 import type { StepId, StepStatus } from "@/lib/types";
+import { cn } from "@/lib/utils";
+import { AnimatePresence, motion } from "framer-motion";
+import { Check } from "lucide-react";
 
 export const STEPS: { id: StepId; label: string }[] = [
   { id: "collecting", label: "Collecting" },
@@ -18,54 +21,79 @@ export const initialSteps = (): StepState => ({
   drafting: { status: "pending" },
 });
 
-function Dot({ status, index }: { status: StepStatus; index: number }) {
-  if (status === "done")
-    return (
-      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-500 text-white">
-        <svg viewBox="0 0 20 20" className="h-4 w-4" fill="currentColor">
-          <path d="M7.7 13.3 4.4 10l-1.1 1.1 4.4 4.4 9.4-9.4-1.1-1.1z" />
-        </svg>
-      </span>
-    );
-  if (status === "running")
-    return (
-      <span className="relative flex h-8 w-8 items-center justify-center rounded-full bg-indigo-600 text-white">
-        <span className="absolute inset-0 animate-ping rounded-full bg-indigo-400 opacity-40" />
-        <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white" />
-      </span>
-    );
-  if (status === "error")
-    return <span className="flex h-8 w-8 items-center justify-center rounded-full bg-rose-500 font-bold text-white">!</span>;
+function Marker({ status }: { status: StepStatus }) {
   return (
-    <span className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-slate-200 bg-white text-xs font-semibold text-slate-400">
-      {index + 1}
+    <span className="relative flex size-6 shrink-0 items-center justify-center">
+      <AnimatePresence mode="wait" initial={false}>
+        {status === "done" && (
+          <motion.span
+            key="done"
+            initial={{ scale: 0.5, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            exit={{ scale: 0.6, opacity: 0 }}
+            transition={{ type: "spring", stiffness: 520, damping: 28 }}
+            className="flex size-6 items-center justify-center rounded-full bg-primary text-primary-foreground"
+          >
+            <Check className="size-3.5" strokeWidth={2.75} />
+          </motion.span>
+        )}
+        {status === "running" && (
+          <motion.span key="running" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="relative flex size-6 items-center justify-center">
+            <span className="absolute size-6 animate-ping rounded-full bg-primary/30 motion-reduce:animate-none" />
+            <span className="size-2.5 rounded-full bg-primary" />
+          </motion.span>
+        )}
+        {status === "error" && (
+          <motion.span
+            key="error"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="flex size-6 items-center justify-center rounded-full bg-destructive text-xs font-semibold text-background"
+          >
+            !
+          </motion.span>
+        )}
+        {status === "pending" && (
+          <motion.span key="pending" className="size-2.5 rounded-full border border-border bg-card" />
+        )}
+      </AnimatePresence>
     </span>
   );
 }
 
-export default function StepProgress({ steps }: { steps: StepState }) {
+export default function StepProgress({ steps, live = false }: { steps: StepState; live?: boolean }) {
   return (
-    <ol className="grid grid-cols-4 gap-2">
+    <div>
+      {live && (
+        <div className="jh-scan" data-live="1" aria-hidden>
+          <span />
+        </div>
+      )}
+    <ol className="space-y-0" aria-live="polite">
       {STEPS.map((s, i) => {
         const st = steps[s.id];
+        const last = i === STEPS.length - 1;
         return (
-          <li key={s.id} className="flex flex-col items-center text-center">
-            <div className="flex w-full items-center">
-              <div className={`h-0.5 flex-1 ${i === 0 ? "invisible" : st.status === "pending" ? "bg-slate-200" : "bg-emerald-400"}`} />
-              <Dot status={st.status} index={i} />
-              <div
-                className={`h-0.5 flex-1 ${
-                  i === STEPS.length - 1 ? "invisible" : st.status === "done" ? "bg-emerald-400" : "bg-slate-200"
-                }`}
-              />
+          <li key={s.id} className="grid grid-cols-[24px_1fr] gap-3">
+            <div className="flex flex-col items-center">
+              <Marker status={st.status} />
+              {!last && (
+                <span
+                  className={cn("my-1 w-px flex-1", st.status === "done" ? "bg-primary/50" : "bg-border")}
+                  style={{ minHeight: 16 }}
+                />
+              )}
             </div>
-            <span className={`mt-2 text-xs font-semibold ${st.status === "pending" ? "text-slate-400" : "text-slate-700"}`}>
-              {s.label}
-            </span>
-            <span className="mt-0.5 min-h-[1rem] text-[11px] leading-tight text-slate-500">{st.message ?? ""}</span>
+            <div className={cn("min-w-0", last ? "pb-0" : "pb-3")}>
+              <p className={cn("text-sm font-medium", st.status === "pending" ? "text-muted-foreground" : "text-foreground")}>
+                {s.label}
+              </p>
+              {st.message && <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{st.message}</p>}
+            </div>
           </li>
         );
       })}
     </ol>
+    </div>
   );
 }

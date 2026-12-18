@@ -1,4 +1,5 @@
 import { MAX_EXTRA_COUNTRIES } from "@/lib/countries";
+import { isHiddenCategory } from "@/lib/hidden";
 import { runSearch, UserFacingError } from "@/lib/pipeline";
 import type { SearchEvent, SearchRequest } from "@/lib/types";
 
@@ -19,24 +20,47 @@ function parseRequest(body: unknown): SearchRequest | string {
     .filter((c): c is string => !!c && c !== homeCountry)
     .slice(0, MAX_EXTRA_COUNTRIES);
 
-  if (mode === "nearby" && !place) return "Please enter a city or address.";
-  if (mode === "nearby" && (!Number.isFinite(radiusKm) || radiusKm <= 0 || radiusKm > 200))
-    return "Radius must be between 1 and 200 km.";
+  const o = b.origin as { lat?: unknown; lng?: unknown } | null;
+  const lat = Number(o?.lat);
+  const lng = Number(o?.lng);
+  const origin =
+    Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null;
+
+  if (mode === "nearby" && !place && !origin) return "Enter a city or use your location.";
+  if (mode === "nearby" && (!Number.isFinite(radiusKm) || radiusKm < 0.5 || radiusKm > 100))
+    return "Radius must be between 0.5 and 100 km.";
   const str = (v: unknown) => (typeof v === "string" ? v.trim().slice(0, 500) : "");
   return {
     mode,
-    remote: { homeCountry, extraCountries, anywhere: r.anywhere === true },
+    remote: {
+      homeCountry,
+      extraCountries,
+      anywhere: r.anywhere === true,
+      maxJobs: r.maxJobs === 10 || r.maxJobs === 25 || r.maxJobs === 50 ? r.maxJobs : 25,
+    },
     place: place.slice(0, 200),
     radiusKm: Number.isFinite(radiusKm) ? radiusKm : 10,
-    keywords: str(b.keywords).slice(0, 80),
+    origin,
+    keywords: str(b.keywords).slice(0, 240),
     watch: b.watch === true,
     profile: {
       skills: str(p.skills),
       availability: str(p.availability),
       languages: str(p.languages),
       desiredJob: str(p.desiredJob),
+      background: typeof p.background === "string" ? p.background.trim().slice(0, 4000) : "",
     },
+    hidden: parseHidden(b.hidden),
   };
+}
+
+function parseHidden(value: unknown): SearchRequest["hidden"] {
+  if (!value || typeof value !== "object") return undefined;
+  const h = value as Record<string, unknown>;
+  const categories = Array.isArray(h.categories)
+    ? h.categories.filter((c): c is string => typeof c === "string" && isHiddenCategory(c)).slice(0, 9)
+    : [];
+  return { enabled: h.enabled === true, categories };
 }
 
 export async function POST(request: Request) {

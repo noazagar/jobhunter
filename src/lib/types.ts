@@ -8,6 +8,8 @@ export interface RemoteOptions {
   extraCountries: string[];
   /** No location restriction at all. */
   anywhere: boolean;
+  /** How many of the best remote matches to keep. */
+  maxJobs: 10 | 25 | 50;
 }
 
 export interface Listing {
@@ -38,6 +40,13 @@ export interface Profile {
   availability: string;
   languages: string;
   desiredJob: string;
+  /** Real experience, in the user's own words. Drafts may only repeat this. */
+  background: string;
+}
+
+export interface Origin {
+  lat: number;
+  lng: number;
 }
 
 export interface SearchRequest {
@@ -48,7 +57,20 @@ export interface SearchRequest {
   /** Short search terms sent to the job boards; derived from `profile.desiredJob` when empty. */
   keywords: string;
   profile: Profile;
+  /** Exact point the radius is measured from. Falls back to the geocoded place. */
+  origin?: Origin | null;
   watch?: boolean;
+  /** Employers with no posted listing. Demo data only; no live maps lookup. */
+  hidden?: { enabled: boolean; categories: string[] };
+}
+
+export interface CvDraft {
+  summary: string;
+  highlights: string[];
+  also: string[];
+  /** Requirements from the job that are not in the profile, so they were left off. */
+  leftOff: string[];
+  letter: string;
 }
 
 export interface Drafts {
@@ -92,6 +114,28 @@ export interface SearchResult {
   usedDemoData: boolean;
   warnings: string[];
   finishedAt: string;
+  /** Sample employers with no posting, inside the search radius. */
+  businesses?: HiddenBusiness[];
+}
+
+export interface HiddenBusiness {
+  id: string;
+  name: string;
+  categoryId: string;
+  category: string;
+  address: string;
+  lat: number;
+  lng: number;
+  distanceKm: number;
+  website: string | null;
+  phone: string | null;
+  hiringSignal: "explicit" | "likely" | "none";
+  confidence: number;
+  evidence: string;
+  roleFit: string;
+  contactEmail: string | null;
+  contactUrl: string | null;
+  language: string;
 }
 
 export type SearchEvent =

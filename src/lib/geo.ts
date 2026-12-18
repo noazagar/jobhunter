@@ -10,6 +10,8 @@ export interface GeocodeHit extends LatLng {
   city: string | null;
   state: string | null;
   type: string | null;
+  /** Short English-readable place name for the form. */
+  label?: string;
 }
 
 export function haversineKm(a: LatLng, b: LatLng): number {
@@ -88,6 +90,7 @@ export async function geocode(query: string, countryCode?: string | null): Promi
         city: a.city ?? a.town ?? a.village ?? a.municipality ?? null,
         state: a.state ?? null,
         type: r.addresstype ?? null,
+        label: shortLabel(a) || q,
       } satisfies GeocodeHit;
     });
     c[key] = hit;
@@ -95,6 +98,54 @@ export async function geocode(query: string, countryCode?: string | null): Promi
     return hit;
   } catch (err) {
     console.warn("[geocode] failed", q, (err as Error).message);
+    return null;
+  }
+}
+
+function shortLabel(a: Record<string, string>): string {
+  const street = [a.road, a.house_number].filter(Boolean).join(" ");
+  const city = a.city || a.town || a.village || a.municipality || "";
+  return [street, city, a.country].filter(Boolean).join(", ");
+}
+
+/** Street-level point, used when the radius should start from a house rather than a city centre. */
+export async function reverseGeocode(lat: number, lng: number): Promise<GeocodeHit | null> {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  const key = `rev|${lat.toFixed(4)}|${lng.toFixed(4)}`;
+  const c = await loadCache();
+  if (key in c) return c[key];
+
+  try {
+    const hit = await rateLimited(async () => {
+      const params = new URLSearchParams({
+        lat: String(lat),
+        lon: String(lng),
+        format: "jsonv2",
+        addressdetails: "1",
+      });
+      const res = await fetch(`https://nominatim.openstreetmap.org/reverse?${params}`, {
+        headers: { "User-Agent": USER_AGENT, "Accept-Language": "en" },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) throw new Error(`Nominatim ${res.status}`);
+      const r = (await res.json()) as { lat?: string; lon?: string; addresstype?: string; address?: Record<string, string>; error?: string };
+      const a = r.address ?? {};
+      if (!a.country_code) return null;
+      return {
+        lat: Number(r.lat ?? lat),
+        lng: Number(r.lon ?? lng),
+        countryCode: a.country_code,
+        city: a.city ?? a.town ?? a.village ?? a.municipality ?? null,
+        state: a.state ?? null,
+        type: r.addresstype ?? null,
+        label: shortLabel(a),
+      } satisfies GeocodeHit;
+    });
+    c[key] = hit;
+    dirty = true;
+    return hit;
+  } catch (err) {
+    console.warn("[reverse] failed", (err as Error).message);
     return null;
   }
 }

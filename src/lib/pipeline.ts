@@ -1,13 +1,16 @@
 import sampleNearby from "@/data/sample-listings.json";
 import sampleRemote from "@/data/sample-remote.json";
-import { nearbyRuns, remoteRuns, type RemoteContext, type SearchContext } from "@/config/actors";
+import { INDEED_COUNTRIES, nearbyRuns, remoteRuns, type RemoteContext, type SearchContext } from "@/config/actors";
 import { collectListings, getApify } from "./apify";
 import { countryName, countryNameDe } from "./countries";
-import { flushGeocache, geocode, haversineKm, type LatLng } from "./geo";
+import { flushGeocache, geocode, haversineKm, reverseGeocode, type GeocodeHit, type LatLng } from "./geo";
+import { hiddenNear } from "./hidden";
 import { heuristicScore } from "./heuristic";
 import { locateListings } from "./locate";
 import { dedupe } from "./normalize";
 import { writeJson } from "./store";
+import { boardQuery, splitTerms } from "./keywords";
+import { translateListings } from "./translate";
 import type {
   GeoPrecision,
   Listing,
@@ -51,7 +54,7 @@ const KEYWORD_STOP = /\b(i|im|i'm|want|looking|for|a|an|the|job|jobs|ideally|or|
 
 export function deriveKeywords(desiredJob: string): string {
   const words = desiredJob.replace(/[()/,;:.]/g, " ").replace(KEYWORD_STOP, " ").split(/\s+/).filter(Boolean);
-  return words.slice(0, 3).join(" ") || "Teilzeit";
+  return words.slice(0, 3).join(" ") || "part-time";
 }
 
 function sourceProgress(stats: SourceStat[]): string {
@@ -63,6 +66,7 @@ interface Kept {
   distanceKm: number | null;
   precision: GeoPrecision | null;
   district?: string;
+  point?: LatLng | null;
 }
 
 /** What the mode-specific collect + filter stages hand to the shared matching/drafting stages. */
@@ -114,27 +118,46 @@ async function collect(
 // Nearby: place + radius
 // ---------------------------------------------------------------------------------------------
 
+function contextFromHit(hit: GeocodeHit, keywords: string, radiusKm: number, center: LatLng) {
+  const city = hit.city ?? hit.state ?? "Unknown";
+  return {
+    center,
+    ctx: {
+      keywords,
+      plainKeywords: keywords,
+      broad: !keywords.trim(),
+      city,
+      cityEn: EN_CITY[city] ?? city,
+      countryCode: hit.countryCode!,
+      countryEn: countryName(hit.countryCode!),
+      state: hit.state,
+      radiusKm,
+    } satisfies SearchContext,
+  };
+}
+
 async function resolvePlace(req: SearchRequest, keywords: string): Promise<{ center: LatLng | null; ctx: SearchContext | null }> {
-  const hit = await geocode(req.place);
-  if (hit?.countryCode) {
-    const city = hit.city ?? hit.state ?? req.place;
-    return {
-      center: { lat: hit.lat, lng: hit.lng },
-      ctx: {
-        keywords,
-        city,
-        cityEn: EN_CITY[city] ?? city,
-        countryCode: hit.countryCode,
-        countryEn: countryName(hit.countryCode),
-        state: hit.state,
-        radiusKm: req.radiusKm,
-      },
-    };
+  const origin = req.origin && Number.isFinite(req.origin.lat) && Number.isFinite(req.origin.lng) ? req.origin : null;
+  if (origin) {
+    const rev = await reverseGeocode(origin.lat, origin.lng);
+    if (rev?.countryCode) return contextFromHit(rev, keywords, req.radiusKm, origin);
   }
+  const hit = await geocode(req.place);
+  if (hit?.countryCode) return contextFromHit(hit, keywords, req.radiusKm, origin ?? { lat: hit.lat, lng: hit.lng });
   if (mentionsVienna(req.place)) {
     return {
       center: VIENNA_CENTER,
-      ctx: { keywords, city: "Wien", cityEn: "Vienna", countryCode: "at", countryEn: "Austria", state: "Wien", radiusKm: req.radiusKm },
+      ctx: {
+        keywords,
+        plainKeywords: keywords,
+        broad: !keywords.trim(),
+        city: "Wien",
+        cityEn: "Vienna",
+        countryCode: "at",
+        countryEn: "Austria",
+        state: "Wien",
+        radiusKm: req.radiusKm,
+      },
     };
   }
   return { center: null, ctx: null };
@@ -148,15 +171,37 @@ async function nearbyStage(c: StageCtx): Promise<Stage> {
     emit({ type: "step", step: "collecting", status: "error", message: "Place not found" });
     throw new UserFacingError(`Couldn't find "${req.place}". Try a city name or a full address.`);
   }
-  if (place.ctx) emit({ type: "step", step: "collecting", status: "running", message: `Searching "${c.keywords}" near ${place.ctx.city}…` });
+  if (place.ctx) {
+    const built = boardQuery(c.keywords, place.ctx.countryCode);
+    place.ctx.keywords = built.query;
+    place.ctx.plainKeywords = built.plain;
+    place.ctx.broad = built.broad;
+    if (!INDEED_COUNTRIES.has(place.ctx.countryCode)) {
+      c.warnings.push(
+        built.broad
+          ? `Indeed does not list jobs in ${place.ctx.countryEn}, so this search uses LinkedIn.`
+          : `Indeed does not list jobs in ${place.ctx.countryEn}, so this search uses LinkedIn. Local words were added for the terms you picked.`,
+      );
+    }
+    emit({
+      type: "step",
+      step: "collecting",
+      status: "running",
+      message: built.broad
+        ? `Searching recent jobs near ${place.ctx.city}…`
+        : `Narrowing to "${built.plain}" near ${place.ctx.city}…`,
+    });
+  }
 
   const { listings, sources, usedDemoData } = await collect(c, () => nearbyRuns(place.ctx!), sampleNearby as Listing[]);
   emit({ type: "step", step: "collecting", status: "done", message: `${listings.length} unique listings` });
 
   let center = place.center;
+  let label = req.place || place.ctx?.cityEn || "your location";
   if (usedDemoData && (!center || haversineKm(center, VIENNA_CENTER) > 60)) {
     if (center) c.warnings.push("Demo listings are around Vienna, so distances are measured from Vienna's centre.");
     center = VIENNA_CENTER;
+    label = "Vienna";
   }
   const origin = center ?? VIENNA_CENTER;
 
@@ -175,7 +220,7 @@ async function nearbyStage(c: StageCtx): Promise<Stage> {
   emit({ type: "step", step: "filtering", status: "done", message: `${kept.length} within ${req.radiusKm} km · ${outside} further away` });
 
   return {
-    label: req.place,
+    label,
     center: origin,
     countryCode: usedDemoData ? "at" : (place.ctx?.countryCode ?? null),
     collected: listings.length,
@@ -227,13 +272,14 @@ const MAX_PER_COMPANY = 3;
 
 function remoteContext(req: SearchRequest, keywords: string): RemoteContext {
   const codes = [...new Set([req.remote.homeCountry, ...req.remote.extraCountries])].filter(Boolean);
-  const skillKeywords = req.profile.skills
-    .split(/[,;\n]/)
-    .map((s) => s.trim().toLowerCase())
-    .filter((s) => s.length > 1)
-    .slice(0, 6);
+  const built = boardQuery(keywords, req.remote.homeCountry);
+  const skillKeywords = built.broad
+    ? []
+    : splitTerms(keywords).slice(0, 6);
   return {
-    keywords,
+    keywords: built.query,
+    plainKeywords: built.plain,
+    broad: built.broad,
     skillKeywords,
     countries: codes.map((code) => ({ code, name: countryName(code) })),
     anywhere: req.remote.anywhere,
@@ -286,21 +332,32 @@ export async function runSearch(req: SearchRequest, emit: Emit): Promise<SearchR
     emit,
     demo: isDemoMode(),
     warnings: [],
-    keywords: req.keywords.trim() || deriveKeywords(req.profile.desiredJob),
+    keywords: req.keywords.trim(),
   };
   const stage = req.mode === "remote" ? await remoteStage(c) : await nearbyStage(c);
 
   // 3. MATCH
   emit({ type: "step", step: "matching", status: "running", message: "Scoring against your profile…" });
   let ranked: RankedListing[] = stage.kept
-    .map(({ listing, distanceKm, precision, district }) => {
+    .map(({ listing, distanceKm, precision, district, point }) => {
       const h = heuristicScore(listing, req.profile);
       // In remote mode a hybrid job still needs office days, so it ranks below fully remote ones.
       const score = req.mode === "remote" && listing.workArrangement === "hybrid" ? Math.max(5, h.score - 10) : h.score;
-      return { ...listing, distanceKm, geoPrecision: precision, district, score, reason: h.reason, isNew: false };
+      return {
+        ...listing,
+        lat: point?.lat ?? listing.lat,
+        lng: point?.lng ?? listing.lng,
+        distanceKm,
+        geoPrecision: precision,
+        district,
+        score,
+        reason: h.reason,
+        isNew: false,
+      };
     })
     .sort((a, b) => b.score - a.score);
   let hidden = 0;
+  let capped = 0;
   if (req.mode === "remote") {
     const perCompany = new Map<string, number>();
     ranked = ranked.filter((l) => {
@@ -310,18 +367,36 @@ export async function runSearch(req: SearchRequest, emit: Emit): Promise<SearchR
       if (key && n > MAX_PER_COMPANY) hidden++;
       return !key || n <= MAX_PER_COMPANY;
     });
+    const cap = req.remote.maxJobs;
+    if (ranked.length > cap) {
+      capped = ranked.length - cap;
+      ranked = ranked.slice(0, cap);
+    }
   }
   if (c.demo) await sleep(500);
   emit({
     type: "step",
     step: "matching",
     status: "done",
-    message: `${ranked.length} listings ranked${hidden ? ` · ${hidden} repeat posts from the same company hidden` : ""}`,
+    message: `${ranked.length} listings ranked${capped ? ` · limited to the best ${req.remote.maxJobs}` : ""}${hidden ? ` · ${hidden} repeat posts from the same company hidden` : ""}`,
   });
 
-  // 4. DRAFT
-  emit({ type: "step", step: "drafting", status: "running", message: "Preparing applications…" });
-  emit({ type: "step", step: "drafting", status: "done", message: "Drafts coming in step 5" });
+  emit({ type: "step", step: "drafting", status: "running", message: "Translating listings into English…" });
+  let shown = ranked;
+  try {
+    const translated = await translateListings(ranked);
+    shown = translated.listings;
+    if (translated.incomplete) c.warnings.push("Some listings could not be translated and are still in the original language.");
+  } catch (err) {
+    console.warn("[translate] failed", (err as Error).message);
+    c.warnings.push("Translation was unavailable, so some listings may stay in their original language.");
+  }
+  emit({ type: "step", step: "drafting", status: "done", message: "Listings shown in English. A CV is drafted only when you approve one." });
+
+  let businesses: SearchResult["businesses"] = [];
+  if (req.mode === "nearby" && req.hidden?.enabled && stage.center) {
+    businesses = hiddenNear(stage.center, req.radiusKm, req.hidden.categories);
+  }
 
   const result: SearchResult = {
     mode: req.mode,
@@ -329,7 +404,7 @@ export async function runSearch(req: SearchRequest, emit: Emit): Promise<SearchR
     center: stage.center,
     countryCode: stage.countryCode,
     radiusKm: req.radiusKm,
-    listings: ranked,
+    listings: shown,
     sources: stage.sources,
     stats: {
       collected: stage.collected,
@@ -340,6 +415,7 @@ export async function runSearch(req: SearchRequest, emit: Emit): Promise<SearchR
     usedDemoData: stage.usedDemoData,
     warnings: c.warnings,
     finishedAt: new Date().toISOString(),
+    businesses,
   };
   await Promise.all([writeJson("results.json", result), flushGeocache()]);
   return result;
