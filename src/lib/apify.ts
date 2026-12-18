@@ -22,13 +22,14 @@ export async function runActor(
   id: string,
   input: Record<string, unknown>,
   limit = ITEMS_PER_ACTOR,
+  maxChargeUsd = MAX_CHARGE_USD_PER_RUN,
 ): Promise<Record<string, unknown>[]> {
   const apify = getApify();
   if (!apify) throw new Error("APIFY_TOKEN is not set");
   const run = await apify.actor(id).call(input, {
     runTimeoutSecs: RUN_TIMEOUT_SECS,
     memory: RUN_MEMORY_MB,
-    maxTotalChargeUsd: MAX_CHARGE_USD_PER_RUN,
+    maxTotalChargeUsd: maxChargeUsd,
     waitSecs: RUN_TIMEOUT_SECS + 30,
     log: null,
   });

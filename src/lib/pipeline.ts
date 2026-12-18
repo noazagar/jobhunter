@@ -3,18 +3,11 @@ import type { SearchContext } from "@/config/actors";
 import { collectListings, getApify } from "./apify";
 import { flushGeocache, geocode, haversineKm, type LatLng } from "./geo";
 import { heuristicScore } from "./heuristic";
+import { locateListings } from "./locate";
 import { dedupe } from "./normalize";
 import { writeJson } from "./store";
-import type {
-  GeoPrecision,
-  Listing,
-  RankedListing,
-  SearchEvent,
-  SearchRequest,
-  SearchResult,
-  SourceStat,
-} from "./types";
-import { formatDistrict, mentionsVienna, resolveViennaDistrict, VIENNA_CENTER } from "./vienna";
+import type { Listing, RankedListing, SearchEvent, SearchRequest, SearchResult, SourceStat } from "./types";
+import { mentionsVienna, VIENNA_CENTER } from "./vienna";
 
 type Emit = (event: SearchEvent) => void;
 
@@ -82,36 +75,6 @@ export function deriveKeywords(desiredJob: string): string {
   return words.slice(0, 3).join(" ") || "Teilzeit";
 }
 
-interface Located {
-  listing: Listing;
-  point: LatLng | null;
-  precision: GeoPrecision | null;
-  district?: string;
-}
-
-/**
- * The job's own location wins. Title and employer address are only consulted when the location is just
- * "Wien"/"Vienna": the address is often a head office elsewhere, while titles often name the branch
- * ("Verkäufer:in – 1020 Wien, Stadioncenter").
- */
-function viennaDistrictFor(l: Listing) {
-  const fromLocation = resolveViennaDistrict(l.location);
-  if (fromLocation) return fromLocation;
-  if (l.location && !mentionsVienna(l.location)) return null;
-  return resolveViennaDistrict(l.title) ?? resolveViennaDistrict(l.address);
-}
-
-function locateOffline(l: Listing, countryCode: string | null): Located {
-  const viennaDistrict = countryCode === "at" ? viennaDistrictFor(l) : null;
-  if (l.lat != null && l.lng != null) {
-    return { listing: l, point: { lat: l.lat, lng: l.lng }, precision: "exact", district: viennaDistrict ? formatDistrict(viennaDistrict) : undefined };
-  }
-  if (viennaDistrict) {
-    return { listing: l, point: viennaDistrict.center, precision: "district", district: formatDistrict(viennaDistrict) };
-  }
-  return { listing: l, point: null, precision: null };
-}
-
 function sourceProgress(stats: SourceStat[]): string {
   return stats.map((s) => `${s.label} ${s.count < 0 ? "…" : s.error ? "✕" : `✓${s.count}`}`).join(" · ");
 }
@@ -164,16 +127,27 @@ export async function runSearch(req: SearchRequest, emit: Emit): Promise<SearchR
   // 2. FILTER BY RADIUS
   const countryCode = usedDemoData ? "at" : (place.ctx?.countryCode ?? null);
   emit({ type: "step", step: "filtering", status: "running", message: `Locating listings within ${req.radiusKm} km…` });
-  const located = listings.map((l) => locateOffline(l, countryCode));
-  const unknown = located.filter((x) => !x.point).length;
-  const withDistance = located.map((x) => ({
-    ...x,
-    distanceKm: x.point && center ? haversineKm(center, x.point) : null,
-  }));
-  const nearby = withDistance.filter((x) => x.distanceKm == null || x.distanceKm <= req.radiusKm);
-  if (unknown) warnings.push(`${unknown} listings have no precise location yet and are shown without distance.`);
+  const origin = center ?? VIENNA_CENTER;
+  const located = await locateListings(
+    listings,
+    usedDemoData ? null : place.ctx,
+    origin,
+    (msg) => emit({ type: "step", step: "filtering", status: "running", message: msg }),
+  );
+  const unlocated = located.filter((x) => !x.point).length;
+  const nearby = located
+    .filter((x) => x.point)
+    .map((x) => ({ ...x, distanceKm: haversineKm(origin, x.point!) }))
+    .filter((x) => x.distanceKm <= req.radiusKm);
+  const outside = located.length - unlocated - nearby.length;
+  if (unlocated) warnings.push(`${unlocated} listings couldn't be located and were left out.`);
   if (demo) await sleep(400);
-  emit({ type: "step", step: "filtering", status: "done", message: `${nearby.length} within ${req.radiusKm} km` });
+  emit({
+    type: "step",
+    step: "filtering",
+    status: "done",
+    message: `${nearby.length} within ${req.radiusKm} km · ${outside} further away`,
+  });
 
   // 3. MATCH
   emit({ type: "step", step: "matching", status: "running", message: "Scoring against your profile…" });
@@ -196,7 +170,7 @@ export async function runSearch(req: SearchRequest, emit: Emit): Promise<SearchR
 
   const result: SearchResult = {
     place: req.place,
-    center,
+    center: origin,
     countryCode,
     radiusKm: req.radiusKm,
     listings: ranked,

@@ -14,6 +14,7 @@ export const SOURCE_STYLE: Record<Source, { label: string; cls: string }> = {
 
 function formatDistance(l: RankedListing): string {
   if (l.distanceKm == null) return "distance unknown";
+  if (l.geoPrecision === "city" && l.distanceKm < 2) return "city area (no exact address)";
   const approx = l.geoPrecision === "district" || l.geoPrecision === "city" ? "~" : "";
   return l.distanceKm < 1 ? `${approx}${Math.round(l.distanceKm * 1000)} m` : `${approx}${l.distanceKm.toFixed(1)} km`;
 }

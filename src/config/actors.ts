@@ -111,6 +111,8 @@ export const JOB_ACTORS: ActorConfig[] = [
 export const GOOGLE_MAPS_ACTOR = {
   id: "compass/crawler-google-places",
   maxCompanies: 10,
+  // The Actor refuses runs capped below $0.50; 10 one-place lookups actually cost about $0.02.
+  maxChargeUsd: 0.5,
 };
 
 export const actorsForCountry = (countryCode: string) =>
