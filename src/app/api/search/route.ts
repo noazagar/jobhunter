@@ -1,4 +1,4 @@
-import { runSearch } from "@/lib/pipeline";
+import { runSearch, UserFacingError } from "@/lib/pipeline";
 import type { SearchEvent, SearchRequest } from "@/lib/types";
 
 export const maxDuration = 300;
@@ -15,6 +15,7 @@ function parseRequest(body: unknown): SearchRequest | string {
   return {
     place: place.slice(0, 200),
     radiusKm,
+    keywords: str(b.keywords).slice(0, 80),
     watch: b.watch === true,
     profile: {
       skills: str(p.skills),
@@ -43,8 +44,12 @@ export async function POST(request: Request) {
         const data = await runSearch(parsed, emit);
         emit({ type: "result", data });
       } catch (err) {
-        console.error("[search] failed", err);
-        emit({ type: "error", message: "Something went wrong while searching. Please try again." });
+        if (err instanceof UserFacingError) {
+          emit({ type: "error", message: err.message });
+        } else {
+          console.error("[search] failed", err);
+          emit({ type: "error", message: "Something went wrong while searching. Please try again." });
+        }
       } finally {
         controller.close();
       }

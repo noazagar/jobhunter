@@ -24,18 +24,19 @@ SearchRequest  { place, radiusKm, profile }
 RankedListing  Listing & { distanceKm, score, reason, isNew, drafts?: { coverLetter, emailSubject, emailBody } }
 ```
 
-`source` is one of `indeed | linkedin | google-jobs | demo`.
+`source` is one of `indeed | linkedin | karriere | willhaben | ams | demo`.
 
 ## Pipeline (`src/lib/pipeline.ts`)
 
 `POST /api/search` streams NDJSON events (`{type:"step", step, status}` ... `{type:"result", data}`). The UI uses these events to show live per-step progress.
 
-1. **Collect** (`src/lib/apify.ts`, Actor IDs and inputs in `src/config/actors.ts`). Job Actors run in parallel with `Promise.allSettled`, so one failing source doesn't kill the run.
-   - `misceres/indeed-scraper`: `{ position, location, country, maxItemsPerSearch: 20 }`. `country` is the ISO code from geocoding the user's place.
-   - `curious_coder/linkedin-jobs-scraper`: `{ keywords, location, limitPerSource: 20, scrapeCompany: false }`.
-   - `orgupdate/google-jobs-scraper`: `{ includeKeyword, locationName, countryName, pagesToFetch: 1 }`. **Off by default** because it costs about $70 per 1,000 jobs. Enable it in config.
-   - `compass/crawler-google-places`: after the job runs, one batched Maps run looks up the company addresses (`searchStringsArray` = up to 10 company names, `locationQuery` = city, `maxCrawledPlacesPerSearch: 1`). The returned lat/lng gives a precise distance.
-   - Every run uses `maxItems`/limit around 20, plus `timeout` and `memory` caps on `.call()`.
+1. **Collect** (`src/lib/apify.ts`, Actor IDs and inputs in `src/config/actors.ts`). The user's place is geocoded first to get its country and local city name ("Wien"). The Actors for that country then run in parallel, and one failing source never fails the run.
+   - Everywhere: `misceres/indeed-scraper` (`country` = ISO code) and `curious_coder/linkedin-jobs-scraper`.
+   - Austria (the Vienna focus): `blackfalcondata/karriere-at-scraper`, `blackfalcondata/willhaben-scraper` and `blackfalcondata/ams-austria-job-scraper`. AMS returns exact lat/lng.
+   - ~~Google Jobs~~ is dropped: about $70 per 1,000 results is too expensive.
+   - `compass/crawler-google-places`: in the radius step, one batched Maps run looks up company addresses for listings whose location is only "Vienna".
+   - Each run requests 20 items and has a `maxTotalChargeUsd: 0.10` cap, a timeout and a memory limit.
+   - **Vienna specifics:** an offline district resolver (`src/lib/vienna.ts`) maps "1070", "7. Bezirk", "Wien, Neubau" or a branch named in the title to the district's centre, with no network call. Cards show the district. The search-term chips use Austrian terms (Teilzeit, geringfügig, Werkstudent, Praktikum), and keyword scoring knows the German synonyms.
 2. **Normalize** (`src/lib/normalize.ts`). One mapper per Actor turns its results into a `Listing`. Listings are deduped by canonical URL (query string removed for LinkedIn/Indeed), with a title+company fallback key.
 3. **Radius** (`src/lib/geo.ts`). The user's place and each listing location are geocoded with Nominatim. Calls are limited to 1 request/sec with a proper User-Agent, and results are cached in `geocache.json`. Coordinates from Maps are used when present. The haversine formula filters listings to the radius, and distance is shown on each card. Listings that can't be geocoded are dropped, and the run reports how many.
 4. **Match** (`src/lib/grok.ts`). One batched Grok call scores up to about 40 listings, with descriptions truncated to about 600 characters. It must return JSON `[{id, score, reason}]`, which is validated with `zod`. Results are clamped to 0-100 and sorted. If Grok fails, a keyword-overlap heuristic takes over so the demo never breaks.
@@ -48,7 +49,7 @@ RankedListing  Listing & { distanceKm, score, reason, isNew, drafts?: { coverLet
 
 ## Reliability
 
-- `DEMO_MODE=true` skips collection and loads `src/data/sample-listings.json`: about 15 realistic listings with coordinates. It still runs radius, matching and drafts, and those steps fall back offline as well.
+- `DEMO_MODE=true` skips collection and loads `src/data/sample-listings.json`: 16 realistic Vienna listings with coordinates, a few of them outside the default radius. It still runs radius, matching and drafts, and those steps fall back offline as well.
 - If live collection returns 0 listings or throws, the run automatically falls back to sample data and shows a visible "showing demo data" banner.
 - Each step has a status (pending, running, done, error) and a friendly message. Errors are shown in the UI and never as raw stack traces.
 
@@ -71,5 +72,5 @@ Then: README (setup, keys, how it works, credits to Apify and Grok Build).
 
 ## Cost guardrails
 
-- About 20 items per Actor per run. Two job Actors plus one small Maps run come to roughly $0.10 or less per search.
+- About 20 items per Actor per run. A Vienna search (5 job Actors, about 100 results) costs roughly $0.10-0.15. Outside Austria only 2 Actors run.
 - Watch mode defaults to 5 minutes, with a 2-minute minimum, and stops when the tab is closed.

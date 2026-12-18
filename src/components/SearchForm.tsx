@@ -5,17 +5,19 @@ import type { Profile } from "@/lib/types";
 export interface FormState {
   place: string;
   radiusKm: number;
+  keywords: string;
   profile: Profile;
 }
 
 export const DEFAULT_FORM: FormState = {
-  place: "Amsterdam",
-  radiusKm: 15,
+  place: "Wien",
+  radiusKm: 10,
+  keywords: "Teilzeit",
   profile: {
-    skills: "React, TypeScript, Python, customer service",
-    availability: "16-24 hours/week, evenings and weekends",
-    languages: "English, German",
-    desiredJob: "Student / part-time job, ideally developer or support",
+    skills: "React, TypeScript, Python, customer service, barista",
+    availability: "15-20 h/week, evenings and weekends",
+    languages: "German (B2), English (C1)",
+    desiredJob: "Student job, part-time or geringfügig, ideally developer or support",
   },
 };
 
@@ -57,7 +59,7 @@ export default function SearchForm({ value, onChange, onSubmit, busy }: Props) {
           className={inputCls}
           value={value.place}
           onChange={(e) => onChange({ ...value, place: e.target.value })}
-          placeholder="City or address, e.g. Amsterdam"
+          placeholder="City or address, e.g. Wien, Mariahilfer Straße 1"
           required
         />
       </Field>
@@ -71,6 +73,29 @@ export default function SearchForm({ value, onChange, onSubmit, busy }: Props) {
           onChange={(e) => onChange({ ...value, radiusKm: Number(e.target.value) })}
           className="w-full accent-indigo-600"
         />
+      </Field>
+
+      <Field label="Search terms" hint="sent to the job boards">
+        <input
+          className={inputCls}
+          value={value.keywords}
+          onChange={(e) => onChange({ ...value, keywords: e.target.value })}
+          placeholder="e.g. Teilzeit, Werkstudent, Barista"
+        />
+        <div className="mt-1.5 flex flex-wrap gap-1">
+          {["Teilzeit", "Werkstudent", "geringfügig", "Praktikum", "Studentenjob"].map((k) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => onChange({ ...value, keywords: k })}
+              className={`rounded-full px-2 py-0.5 text-[11px] font-medium transition ${
+                value.keywords === k ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+              }`}
+            >
+              {k}
+            </button>
+          ))}
+        </div>
       </Field>
 
       <div className="h-px bg-slate-100" />
@@ -107,7 +132,7 @@ export default function SearchForm({ value, onChange, onSubmit, busy }: Props) {
             className={inputCls}
             value={value.profile.languages}
             onChange={(e) => setProfile({ languages: e.target.value })}
-            placeholder="e.g. English, Dutch"
+            placeholder="e.g. German, English"
           />
         </Field>
       </div>

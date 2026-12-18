@@ -3,12 +3,20 @@
 import { useState } from "react";
 import type { RankedListing, Source } from "@/lib/types";
 
-const SOURCE_STYLE: Record<Source, { label: string; cls: string }> = {
+export const SOURCE_STYLE: Record<Source, { label: string; cls: string }> = {
   indeed: { label: "Indeed", cls: "bg-blue-50 text-blue-700 ring-blue-200" },
   linkedin: { label: "LinkedIn", cls: "bg-sky-50 text-sky-700 ring-sky-200" },
-  "google-jobs": { label: "Google Jobs", cls: "bg-emerald-50 text-emerald-700 ring-emerald-200" },
+  karriere: { label: "karriere.at", cls: "bg-rose-50 text-rose-700 ring-rose-200" },
+  willhaben: { label: "willhaben", cls: "bg-teal-50 text-teal-700 ring-teal-200" },
+  ams: { label: "AMS", cls: "bg-red-50 text-red-700 ring-red-200" },
   demo: { label: "Demo", cls: "bg-slate-100 text-slate-600 ring-slate-200" },
 };
+
+function formatDistance(l: RankedListing): string {
+  if (l.distanceKm == null) return "distance unknown";
+  const approx = l.geoPrecision === "district" || l.geoPrecision === "city" ? "~" : "";
+  return l.distanceKm < 1 ? `${approx}${Math.round(l.distanceKm * 1000)} m` : `${approx}${l.distanceKm.toFixed(1)} km`;
+}
 
 function ScoreRing({ score }: { score: number }) {
   const r = 22;
@@ -69,15 +77,28 @@ export default function ListingCard({ listing }: { listing: RankedListing }) {
           <p className="mt-0.5 truncate text-sm text-slate-600">{listing.company}</p>
           <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
             <span className={`rounded-full px-2 py-0.5 font-medium ring-1 ring-inset ${src.cls}`}>{src.label}</span>
-            {listing.distanceKm != null && (
-              <span className="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-700">
-                📍 {listing.distanceKm < 1 ? `${Math.round(listing.distanceKm * 1000)} m` : `${listing.distanceKm.toFixed(1)} km`}
-              </span>
+            <span
+              className={`rounded-full px-2 py-0.5 font-medium ${
+                listing.distanceKm == null ? "bg-slate-50 text-slate-400" : "bg-slate-100 text-slate-700"
+              }`}
+              title={listing.geoPrecision ? `Location precision: ${listing.geoPrecision}` : undefined}
+            >
+              📍 {formatDistance(listing)}
+            </span>
+            {listing.district && (
+              <span className="rounded-full bg-amber-50 px-2 py-0.5 font-medium text-amber-800">{listing.district}</span>
             )}
             {posted && <span className="text-slate-400">· {posted}</span>}
           </div>
         </div>
       </div>
+
+      {(listing.salary || listing.employmentType) && (
+        <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
+          {listing.employmentType && <span>🕒 {listing.employmentType}</span>}
+          {listing.salary && <span>💶 {listing.salary}</span>}
+        </div>
+      )}
 
       <p className="mt-4 rounded-lg bg-indigo-50/60 px-3 py-2 text-sm text-indigo-900">
         <span className="mr-1 font-semibold">Why:</span>

@@ -1,13 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import ListingCard from "@/components/ListingCard";
+import ListingCard, { SOURCE_STYLE } from "@/components/ListingCard";
 import SearchForm, { DEFAULT_FORM, type FormState } from "@/components/SearchForm";
 import StepProgress, { initialSteps, type StepState } from "@/components/StepProgress";
 import { streamSearch } from "@/lib/client";
 import type { SearchResult } from "@/lib/types";
 
-const FORM_KEY = "jobhunter.form";
+const FORM_KEY = "jobhunter.form.v2";
 
 export default function Home() {
   const [form, setForm] = useState<FormState>(DEFAULT_FORM);
@@ -90,7 +90,7 @@ export default function Home() {
 
           {result?.usedDemoData && (
             <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800">
-              Showing <span className="font-semibold">demo data</span> (sample listings around Amsterdam).
+              Showing <span className="font-semibold">demo data</span> (sample listings around Vienna).
             </div>
           )}
           {result?.warnings.map((w) => (
@@ -108,6 +108,18 @@ export default function Home() {
                 {result.stats.collected} collected · {result.stats.dropped} outside radius · updated{" "}
                 {new Date(result.finishedAt).toLocaleTimeString()}
               </p>
+              <div className="flex w-full flex-wrap gap-1.5">
+                {result.sources.map((s) => (
+                  <span
+                    key={s.key}
+                    className={`rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset ${
+                      s.error ? "bg-slate-50 text-slate-400 ring-slate-200 line-through" : SOURCE_STYLE[s.key].cls
+                    }`}
+                  >
+                    {s.label} · {s.count}
+                  </span>
+                ))}
+              </div>
             </div>
           )}
 
