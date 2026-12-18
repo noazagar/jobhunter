@@ -47,6 +47,16 @@ RankedListing  Listing & { distanceKm, score, reason, isNew, drafts?: { coverLet
    Nothing is ever sent automatically.
 7. **Watch**. A toggle re-runs the same search every N minutes (default 5) with `watch: true`. The server compares results against `seen.json`, and new listings get `isNew` and a "NEW" badge. A toast shows "3 new jobs near Amsterdam".
 
+### Remote mode
+
+A Nearby / Remote toggle sits at the top of the form. Remote mode has no place or radius. Instead:
+
+- **Your country** (where you live, default Austria), **Also open to** (up to 4 extra countries), and an **Anywhere in the world** switch that removes the country restriction.
+- **Collect** (`remoteRuns` in `src/config/actors.ts`): the `memo23/remote-jobs-aggregator` Actor (RemoteOK, We Work Remotely, Remotive, Himalayas, Jobicy, Arbeitnow, filtered by country and skills), LinkedIn "<terms> remote" once per country (max 3, or "Worldwide"), and karriere.at `remoteOnly` when Austria is selected.
+- **Filter** replaces the radius step. It drops listings that aren't remote or hybrid, listings whose eligible regions exclude your countries ("Europe", "EMEA", "DACH" and "Anywhere" count as open), and titles that restrict the region, such as "(US-REMOTE)".
+- **Match**: hybrid jobs rank 10 points below fully remote ones, and at most 3 posts per company are kept, because staffing agencies flood LinkedIn with near-identical remote ads.
+- Cards show a Remote/Hybrid badge and "Open to: …" (or "Office: …" for hybrid jobs) instead of a distance.
+
 ## Reliability
 
 - `DEMO_MODE=true` skips collection and loads `src/data/sample-listings.json`: 16 realistic Vienna listings with coordinates, a few of them outside the default radius. It still runs radius, matching and drafts, and those steps fall back offline as well.

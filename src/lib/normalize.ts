@@ -33,6 +33,28 @@ export function stripHtml(html: string): string {
 
 const clean = (s: string, max = 2000) => stripHtml(s).slice(0, max);
 
+const REMOTE_BOARDS: Record<string, string> = {
+  remoteok: "RemoteOK",
+  weworkremotely: "We Work Remotely",
+  remotive: "Remotive",
+  himalayas: "Himalayas",
+  jobicy: "Jobicy",
+  arbeitnow: "Arbeitnow",
+  relomote: "Relomote",
+};
+
+const REMOTE_RE = /\b(remote|home[- ]?office|work from home|wfh|telearbeit|ortsunabh[äa]ngig|telework|100\s?% remote)\b/i;
+const HYBRID_RE = /\bhybrid\b/i;
+
+/** Explicit flags from the source win; otherwise read the arrangement from title/location/description. */
+export function detectWorkArrangement(l: Pick<Listing, "title" | "location" | "description">): "remote" | "hybrid" | undefined {
+  const head = `${l.title} ${l.location}`;
+  if (REMOTE_RE.test(head)) return HYBRID_RE.test(head) ? "hybrid" : "remote";
+  if (HYBRID_RE.test(head)) return "hybrid";
+  if (REMOTE_RE.test(l.description)) return HYBRID_RE.test(l.description) ? "hybrid" : "remote";
+  return undefined;
+}
+
 const MAPPERS: Record<Exclude<Source, "demo">, (it: Item) => Omit<Listing, "id" | "source"> | null> = {
   indeed: (it) => ({
     title: str(it.positionName),
@@ -53,6 +75,7 @@ const MAPPERS: Record<Exclude<Source, "demo">, (it: Item) => Omit<Listing, "id" 
     postedAt: str(it.postedAt) || null,
     salary: str(it.salary) || undefined,
     employmentType: str(it.employmentType) || undefined,
+    workArrangement: linkedinArrangement(it),
   }),
   karriere: (it) => ({
     title: str(it.title),
@@ -64,6 +87,7 @@ const MAPPERS: Record<Exclude<Source, "demo">, (it: Item) => Omit<Listing, "id" 
     salary: str(it.salaryText) || undefined,
     employmentType: str(it.employmentType) || undefined,
     contactEmail: firstEmail(it.contactEmail, it.extractedEmails),
+    workArrangement: /hybrid/i.test(str(it.workModel)) ? "hybrid" : it.isRemote ? "remote" : undefined,
   }),
   willhaben: (it) => ({
     title: str(it.title),
@@ -76,7 +100,32 @@ const MAPPERS: Record<Exclude<Source, "demo">, (it: Item) => Omit<Listing, "id" 
     salary: str(it.salaryText) || undefined,
     employmentType: Array.isArray(it.employmentModes) ? it.employmentModes.join(", ") : undefined,
     contactEmail: firstEmail(it.contactEmail, it.extractedEmails),
+    workArrangement: it.remoteWorkPossible ? "hybrid" : undefined,
   }),
+  remote: (it) => {
+    const countries = Array.isArray(it.applicantCountries) ? it.applicantCountries.map(str).filter(Boolean) : [];
+    const salary = it.salary as { currency?: string; min?: number; max?: number; unit?: string } | null;
+    const salaryRange =
+      salary?.min != null
+        ? `${salary.currency ?? ""} ${salary.min.toLocaleString("en")}${salary.max ? `–${salary.max.toLocaleString("en")}` : ""}${salary.unit ? ` / ${salary.unit.toLowerCase()}` : ""}`.trim()
+        : undefined;
+    return {
+      title: str(it.title),
+      company: str(it.companyName),
+      location: str(it.location) || "Remote",
+      url: str(it.url) || str(it.applyUrl),
+      description: clean(str(it.descriptionText) || str(it.description)),
+      postedAt: str(it.postedDate) || null,
+      salary: str(it.salaryText) || salaryRange,
+      employmentType: Array.isArray(it.employmentType)
+        ? it.employmentType.map((t) => str(t).replace(/_/g, "-").toLowerCase()).join(", ")
+        : undefined,
+      workArrangement: it.workArrangement === "hybrid" ? "hybrid" : "remote",
+      eligibleRegions: countries.length ? countries.join(", ") : str(it.location) || "Anywhere",
+      board: REMOTE_BOARDS[str(it.source)] ?? (str(it.source) || undefined),
+      contactEmail: firstEmail(it.contactEmail),
+    };
+  },
   ams: (it) => ({
     title: str(it.title),
     company: str(it.employer),
@@ -92,6 +141,13 @@ const MAPPERS: Record<Exclude<Source, "demo">, (it: Item) => Omit<Listing, "id" 
     contactEmail: firstEmail(it.extractedEmails),
   }),
 };
+
+function linkedinArrangement(it: Item): "remote" | "hybrid" | undefined {
+  const types = Array.isArray(it.workplaceTypes) ? it.workplaceTypes.map((t) => str(t).toLowerCase()).join(" ") : "";
+  if (types.includes("hybrid")) return "hybrid";
+  if (types.includes("remote") || it.workRemoteAllowed === true) return "remote";
+  return undefined;
+}
 
 /** Canonical URL used for dedupe: drops tracking query strings except the ones that identify the job. */
 export function canonicalUrl(raw: string): string {
@@ -123,7 +179,13 @@ export function normalize(source: Exclude<Source, "demo">, items: Item[]): Listi
     if (!it || typeof it !== "object" || "error" in it) continue;
     const base = MAPPERS[source](it);
     if (!base || !base.title || !base.url) continue;
-    out.push({ ...base, company: base.company || "Unknown company", source, id: `${source}-${hashId(canonicalUrl(base.url))}` });
+    out.push({
+      ...base,
+      workArrangement: base.workArrangement ?? detectWorkArrangement(base),
+      company: base.company || "Unknown company",
+      source,
+      id: `${source}-${hashId(canonicalUrl(base.url))}`,
+    });
   }
   return out;
 }

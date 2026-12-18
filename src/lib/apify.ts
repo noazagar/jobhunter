@@ -1,11 +1,10 @@
 import { ApifyClient } from "apify-client";
 import {
-  actorsForCountry,
   MAX_CHARGE_USD_PER_RUN,
   RUN_MEMORY_MB,
   RUN_TIMEOUT_SECS,
   ITEMS_PER_ACTOR,
-  type SearchContext,
+  type ActorRun,
 } from "@/config/actors";
 import { normalize } from "./normalize";
 import type { Listing, SourceStat } from "./types";
@@ -39,19 +38,19 @@ export async function runActor(
   return items as Record<string, unknown>[];
 }
 
-/** Runs all job Actors for the country in parallel; one failing source never fails the whole search. */
+/** Runs the given Actor runs in parallel; one failing source never fails the whole search. */
 export async function collectListings(
-  ctx: SearchContext,
+  runs: ActorRun[],
   onProgress: (stats: SourceStat[]) => void,
 ): Promise<{ listings: Listing[]; sources: SourceStat[] }> {
-  const actors = actorsForCountry(ctx.countryCode);
-  const stats: SourceStat[] = actors.map((a) => ({ key: a.key, label: a.label, count: -1 }));
+  const stats: SourceStat[] = runs.map((a) => ({ key: a.key, label: a.label, count: -1 }));
   const listings: Listing[] = [];
+  onProgress([...stats]);
 
   await Promise.all(
-    actors.map(async (actor, i) => {
+    runs.map(async (actor, i) => {
       try {
-        const items = await runActor(actor.id, actor.input(ctx));
+        const items = await runActor(actor.id, actor.input);
         const mapped = normalize(actor.key, items);
         listings.push(...mapped);
         stats[i] = { ...stats[i], count: mapped.length };

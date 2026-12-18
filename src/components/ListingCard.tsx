@@ -9,6 +9,7 @@ export const SOURCE_STYLE: Record<Source, { label: string; cls: string }> = {
   karriere: { label: "karriere.at", cls: "bg-rose-50 text-rose-700 ring-rose-200" },
   willhaben: { label: "willhaben", cls: "bg-teal-50 text-teal-700 ring-teal-200" },
   ams: { label: "AMS", cls: "bg-red-50 text-red-700 ring-red-200" },
+  remote: { label: "Remote boards", cls: "bg-violet-50 text-violet-700 ring-violet-200" },
   demo: { label: "Demo", cls: "bg-slate-100 text-slate-600 ring-slate-200" },
 };
 
@@ -54,7 +55,7 @@ function formatPosted(postedAt: string | null): string | null {
   return d.toLocaleDateString();
 }
 
-export default function ListingCard({ listing }: { listing: RankedListing }) {
+export default function ListingCard({ listing, remoteView = false }: { listing: RankedListing; remoteView?: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const src = SOURCE_STYLE[listing.source] ?? SOURCE_STYLE.demo;
   const posted = formatPosted(listing.postedAt);
@@ -77,15 +78,27 @@ export default function ListingCard({ listing }: { listing: RankedListing }) {
           <h3 className="font-semibold leading-snug text-slate-900">{listing.title}</h3>
           <p className="mt-0.5 truncate text-sm text-slate-600">{listing.company}</p>
           <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
-            <span className={`rounded-full px-2 py-0.5 font-medium ring-1 ring-inset ${src.cls}`}>{src.label}</span>
-            <span
-              className={`rounded-full px-2 py-0.5 font-medium ${
-                listing.distanceKm == null ? "bg-slate-50 text-slate-400" : "bg-slate-100 text-slate-700"
-              }`}
-              title={listing.geoPrecision ? `Location precision: ${listing.geoPrecision}` : undefined}
-            >
-              📍 {formatDistance(listing)}
+            <span className={`rounded-full px-2 py-0.5 font-medium ring-1 ring-inset ${src.cls}`}>
+              {listing.board ?? src.label}
             </span>
+            {remoteView ? (
+              <span
+                className={`rounded-full px-2 py-0.5 font-medium ${
+                  listing.workArrangement === "hybrid" ? "bg-amber-50 text-amber-800" : "bg-violet-600 text-white"
+                }`}
+              >
+                {listing.workArrangement === "hybrid" ? "🏠 Hybrid" : "🌍 Remote"}
+              </span>
+            ) : (
+              <span
+                className={`rounded-full px-2 py-0.5 font-medium ${
+                  listing.distanceKm == null ? "bg-slate-50 text-slate-400" : "bg-slate-100 text-slate-700"
+                }`}
+                title={listing.geoPrecision ? `Location precision: ${listing.geoPrecision}` : undefined}
+              >
+                📍 {formatDistance(listing)}
+              </span>
+            )}
             {listing.district && (
               <span className="rounded-full bg-amber-50 px-2 py-0.5 font-medium text-amber-800">{listing.district}</span>
             )}
@@ -94,10 +107,16 @@ export default function ListingCard({ listing }: { listing: RankedListing }) {
         </div>
       </div>
 
-      {(listing.salary || listing.employmentType) && (
+      {(listing.salary || listing.employmentType || remoteView) && (
         <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
           {listing.employmentType && <span>🕒 {listing.employmentType}</span>}
           {listing.salary && <span>💶 {listing.salary}</span>}
+          {remoteView &&
+            (listing.workArrangement === "hybrid" ? (
+              <span>🏢 Office: {listing.location || "not specified"}</span>
+            ) : (
+              <span>🗺️ Open to: {listing.eligibleRegions || listing.location || "not specified"}</span>
+            ))}
         </div>
       )}
 

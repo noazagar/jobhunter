@@ -117,3 +117,83 @@ export const GOOGLE_MAPS_ACTOR = {
 
 export const actorsForCountry = (countryCode: string) =>
   JOB_ACTORS.filter((a) => a.enabled && (a.countries === "all" || a.countries.includes(countryCode)));
+
+// ---------------------------------------------------------------------------------------------
+// Remote mode
+// ---------------------------------------------------------------------------------------------
+
+export interface RemoteContext {
+  keywords: string;
+  /** English skill/role words for the remote boards, which are mostly English-language. */
+  skillKeywords: string[];
+  /** Countries the user picked (home first); with `anywhere` they only steer the local boards. */
+  countries: { code: string; name: string }[];
+  anywhere: boolean;
+}
+
+export interface ActorRun {
+  key: Exclude<Source, "demo">;
+  label: string;
+  id: string;
+  input: Record<string, unknown>;
+}
+
+export const REMOTE_AGGREGATOR_ACTOR = "memo23/remote-jobs-aggregator";
+/** LinkedIn runs once per country, so cap how many countries get their own run. */
+const MAX_LINKEDIN_REMOTE_RUNS = 3;
+
+export function remoteRuns(ctx: RemoteContext): ActorRun[] {
+  const linkedin = JOB_ACTORS.find((a) => a.key === "linkedin")!;
+  const karriere = JOB_ACTORS.find((a) => a.key === "karriere")!;
+  const runs: ActorRun[] = [
+    {
+      key: "remote",
+      label: "Remote boards",
+      id: REMOTE_AGGREGATOR_ACTOR,
+      input: {
+        // Jobs open to "Anywhere" always pass the countries filter.
+        countries: ctx.anywhere ? [] : ctx.countries.map((c) => c.code.toUpperCase()),
+        includeKeywords: ctx.skillKeywords,
+        timeFilter: "30d",
+        maxItems: ITEMS_PER_ACTOR,
+        descriptionFormat: "text",
+        descriptionMaxLength: 1500,
+      },
+    },
+  ];
+
+  const linkedinLocations = ctx.anywhere ? ["Worldwide"] : ctx.countries.slice(0, MAX_LINKEDIN_REMOTE_RUNS).map((c) => c.name);
+  for (const location of linkedinLocations) {
+    runs.push({
+      key: "linkedin",
+      label: linkedinLocations.length > 1 ? `LinkedIn ${location}` : "LinkedIn",
+      id: linkedin.id,
+      input: {
+        keywords: `${ctx.keywords} remote`,
+        location,
+        limitPerSource: ITEMS_PER_ACTOR,
+        scrapeCompany: false,
+      },
+    });
+  }
+
+  if (karriere.enabled && ctx.countries.some((c) => c.code === "at")) {
+    runs.push({
+      key: "karriere",
+      label: "karriere.at",
+      id: karriere.id,
+      input: {
+        query: ctx.keywords,
+        remoteOnly: true,
+        maxResults: ITEMS_PER_ACTOR,
+        includeDetails: true,
+        descriptionFormat: "text",
+        descriptionMaxLength: 1500,
+      },
+    });
+  }
+  return runs;
+}
+
+export const nearbyRuns = (ctx: SearchContext): ActorRun[] =>
+  actorsForCountry(ctx.countryCode).map((a) => ({ key: a.key, label: a.label, id: a.id, input: a.input(ctx) }));

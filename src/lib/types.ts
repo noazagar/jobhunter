@@ -1,4 +1,14 @@
-export type Source = "indeed" | "linkedin" | "karriere" | "willhaben" | "ams" | "demo";
+export type Source = "indeed" | "linkedin" | "karriere" | "willhaben" | "ams" | "remote" | "demo";
+
+export type SearchMode = "nearby" | "remote";
+
+export interface RemoteOptions {
+  /** Lowercase ISO country code of where the user lives. */
+  homeCountry: string;
+  extraCountries: string[];
+  /** No location restriction at all. */
+  anywhere: boolean;
+}
 
 export interface Listing {
   id: string;
@@ -16,6 +26,11 @@ export interface Listing {
   salary?: string;
   employmentType?: string;
   contactEmail?: string;
+  workArrangement?: "remote" | "hybrid";
+  /** Where remote applicants may live, e.g. "Europe, Austria" or "Anywhere". */
+  eligibleRegions?: string;
+  /** Original board for aggregated sources, e.g. "RemoteOK". */
+  board?: string;
 }
 
 export interface Profile {
@@ -26,8 +41,10 @@ export interface Profile {
 }
 
 export interface SearchRequest {
+  mode: SearchMode;
   place: string;
   radiusKm: number;
+  remote: RemoteOptions;
   /** Short search terms sent to the job boards; derived from `profile.desiredJob` when empty. */
   keywords: string;
   profile: Profile;
@@ -63,6 +80,8 @@ export interface SourceStat {
 }
 
 export interface SearchResult {
+  mode: SearchMode;
+  /** Human label of what was searched: the place, or e.g. "Remote · Austria, Germany". */
   place: string;
   center: { lat: number; lng: number } | null;
   countryCode: string | null;

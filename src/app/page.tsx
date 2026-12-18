@@ -60,7 +60,7 @@ export default function Home() {
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-lg text-white shadow-sm">🎯</div>
             <div>
               <h1 className="text-lg font-bold tracking-tight text-slate-900">JobHunter</h1>
-              <p className="text-xs text-slate-500">Nearby jobs, ranked for you, applications ready to approve</p>
+              <p className="text-xs text-slate-500">Jobs nearby or remote, ranked for you, applications ready to approve</p>
             </div>
           </div>
           <span className="hidden text-xs text-slate-400 sm:block">Data via Apify · Matching by Grok</span>
@@ -90,7 +90,8 @@ export default function Home() {
 
           {result?.usedDemoData && (
             <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800">
-              Showing <span className="font-semibold">demo data</span> (sample listings around Vienna).
+              Showing <span className="font-semibold">demo data</span> (
+              {result.mode === "remote" ? "sample remote listings" : "sample listings around Vienna"}).
             </div>
           )}
           {result?.warnings.map((w) => (
@@ -102,16 +103,19 @@ export default function Home() {
           {result && (
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="text-xl font-bold tracking-tight text-slate-900">
-                {result.listings.length} jobs within {result.radiusKm} km of {result.place}
+                {result.mode === "remote"
+                  ? `${result.listings.length} remote jobs · ${result.place.replace(/^Remote · /, "")}`
+                  : `${result.listings.length} jobs within ${result.radiusKm} km of ${result.place}`}
               </h2>
               <p className="text-xs text-slate-500">
-                {result.stats.collected} collected · {result.stats.dropped} outside radius · updated{" "}
+                {result.stats.collected} collected · {result.stats.dropped}{" "}
+                {result.mode === "remote" ? "filtered out" : "outside radius"} · updated{" "}
                 {new Date(result.finishedAt).toLocaleTimeString()}
               </p>
               <div className="flex w-full flex-wrap gap-1.5">
                 {result.sources.map((s) => (
                   <span
-                    key={s.key}
+                    key={s.label}
                     className={`rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset ${
                       s.error ? "bg-slate-50 text-slate-400 ring-slate-200 line-through" : SOURCE_STYLE[s.key].cls
                     }`}
@@ -125,14 +129,16 @@ export default function Home() {
 
           {result && result.listings.length === 0 && (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-slate-500">
-              No jobs found in this radius. Try a bigger radius or a broader job description.
+              {result.mode === "remote"
+                ? "No remote jobs matched. Try other search terms, add countries, or switch on “Anywhere”."
+                : "No jobs found in this radius. Try a bigger radius or a broader job description."}
             </div>
           )}
 
           {result && result.listings.length > 0 && (
             <div className="grid gap-4 xl:grid-cols-2">
               {result.listings.map((l) => (
-                <ListingCard key={l.id} listing={l} />
+                <ListingCard key={l.id} listing={l} remoteView={result.mode === "remote"} />
               ))}
             </div>
           )}
@@ -142,7 +148,7 @@ export default function Home() {
               <div className="mb-3 text-4xl">🔎</div>
               <h2 className="text-lg font-semibold text-slate-800">Tell us where and what you&apos;re looking for</h2>
               <p className="mt-1 max-w-md text-sm text-slate-500">
-                JobHunter collects real listings near you, ranks them against your profile with Grok, and drafts
+                JobHunter collects real listings near you or remote jobs open to your country, ranks them against your profile with Grok, and drafts
                 applications. Nothing is sent until you approve it.
               </p>
             </div>

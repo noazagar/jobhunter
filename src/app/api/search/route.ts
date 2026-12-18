@@ -1,3 +1,4 @@
+import { MAX_EXTRA_COUNTRIES } from "@/lib/countries";
 import { runSearch, UserFacingError } from "@/lib/pipeline";
 import type { SearchEvent, SearchRequest } from "@/lib/types";
 
@@ -9,12 +10,24 @@ function parseRequest(body: unknown): SearchRequest | string {
   const place = typeof b.place === "string" ? b.place.trim() : "";
   const radiusKm = Number(b.radiusKm);
   const p = (b.profile ?? {}) as Record<string, unknown>;
-  if (!place) return "Please enter a city or address.";
-  if (!Number.isFinite(radiusKm) || radiusKm <= 0 || radiusKm > 200) return "Radius must be between 1 and 200 km.";
+  const r = (b.remote ?? {}) as Record<string, unknown>;
+  const mode = b.mode === "remote" ? "remote" : "nearby";
+  const code = (v: unknown) => (typeof v === "string" && /^[a-z]{2}$/i.test(v) ? v.toLowerCase() : null);
+  const homeCountry = code(r.homeCountry) ?? "at";
+  const extraCountries = (Array.isArray(r.extraCountries) ? r.extraCountries : [])
+    .map(code)
+    .filter((c): c is string => !!c && c !== homeCountry)
+    .slice(0, MAX_EXTRA_COUNTRIES);
+
+  if (mode === "nearby" && !place) return "Please enter a city or address.";
+  if (mode === "nearby" && (!Number.isFinite(radiusKm) || radiusKm <= 0 || radiusKm > 200))
+    return "Radius must be between 1 and 200 km.";
   const str = (v: unknown) => (typeof v === "string" ? v.trim().slice(0, 500) : "");
   return {
+    mode,
+    remote: { homeCountry, extraCountries, anywhere: r.anywhere === true },
     place: place.slice(0, 200),
-    radiusKm,
+    radiusKm: Number.isFinite(radiusKm) ? radiusKm : 10,
     keywords: str(b.keywords).slice(0, 80),
     watch: b.watch === true,
     profile: {
