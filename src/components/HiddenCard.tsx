@@ -60,7 +60,7 @@ export default function HiddenCard({
     >
       <div className="flex flex-wrap items-center gap-1.5">
         <Badge className="border-transparent bg-foreground text-background">Not posted anywhere</Badge>
-        <Badge>Sample</Badge>
+        <Badge>Fictional sample</Badge>
         <Badge className={explicit ? "border-emerald-700/30 text-emerald-800 dark:text-emerald-300" : "border-amber-700/30 text-amber-800 dark:text-amber-300"}>
           {explicit ? "Explicit" : "Likely"} · {business.confidence}%
         </Badge>

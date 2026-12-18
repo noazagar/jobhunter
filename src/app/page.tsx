@@ -585,12 +585,12 @@ export default function Home() {
                   {tab === "hidden" && result.mode === "nearby" ? (
                     <div className="space-y-4">
                       <p className="text-sm text-muted-foreground">
-                        Sample employers inside this radius. Ring pins on the map. Approve saves a draft. Send opens the mail draft when there is an email.
+                        Fictional samples inside this radius, not workplaces found by a search. Ring pins on the map. Approve saves a draft. Send opens a mail draft when the sample has an email.
                       </p>
                       {businesses.length === 0 ? (
                         <div className="rounded-2xl border border-dashed border-border px-6 py-14 text-center text-sm text-muted-foreground">
                           {form.hiddenEnabled
-                            ? "No sample employers inside this radius. The samples are around Vienna."
+                            ? "None of the 11 fictional Vienna samples are inside this radius. They sit around the city center."
                             : "Turn on Hidden jobs in the form and search again."}
                         </div>
                       ) : (

@@ -13,9 +13,13 @@ export async function readJson<T>(name: string, fallback: T): Promise<T> {
 }
 
 export async function writeJson(name: string, value: unknown): Promise<void> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  const file = path.join(DATA_DIR, name);
-  const tmp = `${file}.${process.pid}.tmp`;
-  await fs.writeFile(tmp, JSON.stringify(value, null, 2), "utf8");
-  await fs.rename(tmp, file);
+  try {
+    await fs.mkdir(DATA_DIR, { recursive: true });
+    const file = path.join(DATA_DIR, name);
+    const tmp = `${file}.${process.pid}.tmp`;
+    await fs.writeFile(tmp, JSON.stringify(value, null, 2), "utf8");
+    await fs.rename(tmp, file);
+  } catch (err) {
+    console.warn("[store] skipped write", name, (err as Error).message);
+  }
 }

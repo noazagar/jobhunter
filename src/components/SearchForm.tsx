@@ -498,7 +498,7 @@ export default function SearchForm({ value, onChange, onSubmit, busy }: Props) {
             <div>
               <p className="text-sm font-medium">Hidden jobs</p>
               <p className="text-xs leading-relaxed text-muted-foreground">
-                Sample employers around Vienna with no posted listing. Nothing is emailed unless you open the mail link yourself.
+                This does not search. It shows 11 fictional employers saved in the app, all around central Vienna: cafés, restaurants, shops, and similar. They are not real businesses, and they are not places the app found because they hire a lot.
               </p>
             </div>
             <Switch
@@ -530,7 +530,7 @@ export default function SearchForm({ value, onChange, onSubmit, busy }: Props) {
             })}
           </div>
           <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
-            Shown with a nearby search inside your radius. Not a live maps crawl, so this does not spend Apify credit.
+            They appear only when your radius covers those saved points. No maps lookup, no job board, no Apify credit. Emails end in .example. Send only opens a mail draft on this device.
           </p>
         </div>
       )}
