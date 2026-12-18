@@ -1,0 +1,57 @@
+import { runSearch } from "@/lib/pipeline";
+import type { SearchEvent, SearchRequest } from "@/lib/types";
+
+export const maxDuration = 300;
+
+function parseRequest(body: unknown): SearchRequest | string {
+  if (!body || typeof body !== "object") return "Invalid request body.";
+  const b = body as Record<string, unknown>;
+  const place = typeof b.place === "string" ? b.place.trim() : "";
+  const radiusKm = Number(b.radiusKm);
+  const p = (b.profile ?? {}) as Record<string, unknown>;
+  if (!place) return "Please enter a city or address.";
+  if (!Number.isFinite(radiusKm) || radiusKm <= 0 || radiusKm > 200) return "Radius must be between 1 and 200 km.";
+  const str = (v: unknown) => (typeof v === "string" ? v.trim().slice(0, 500) : "");
+  return {
+    place: place.slice(0, 200),
+    radiusKm,
+    watch: b.watch === true,
+    profile: {
+      skills: str(p.skills),
+      availability: str(p.availability),
+      languages: str(p.languages),
+      desiredJob: str(p.desiredJob),
+    },
+  };
+}
+
+export async function POST(request: Request) {
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return Response.json({ error: "Invalid JSON." }, { status: 400 });
+  }
+  const parsed = parseRequest(body);
+  if (typeof parsed === "string") return Response.json({ error: parsed }, { status: 400 });
+
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream({
+    async start(controller) {
+      const emit = (event: SearchEvent) => controller.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
+      try {
+        const data = await runSearch(parsed, emit);
+        emit({ type: "result", data });
+      } catch (err) {
+        console.error("[search] failed", err);
+        emit({ type: "error", message: "Something went wrong while searching. Please try again." });
+      } finally {
+        controller.close();
+      }
+    },
+  });
+
+  return new Response(stream, {
+    headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" },
+  });
+}
